@@ -552,12 +552,13 @@ gets out of sync with other files in the project."
   ;; capability
   (add-hook 'eglot-managed-mode-hook (lambda () (eglot-inlay-hints-mode -1)))
   :config
+
   ;; This is a suggestion floating around that ignores some JSON-RPC messages to improve efficiency
   (fset #'jsonrpc--log-event #'ignore)
   ;; Add a custom handler for Dafny programs to start up Dafny's built-in LSP server
   (add-to-list 'eglot-server-programs '(dafny-mode . ("dafny" "server")))
 
-  (add-to-list 'eglot-server-programs '(python-ts-mode . ("zuban" "server")))
+  (add-to-list 'eglot-server-programs '(python-ts-mode . ("ty" "server")))
 
   (add-to-list 'eglot-server-programs '(fish-mode . ("fish-lsp" "start")))
 
