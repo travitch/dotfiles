@@ -463,7 +463,8 @@
 
 (use-package nael
   :ensure (:host github :repo "travitch/nael.el")
-  :hook (nael-mode . abbrev-mode)
+  :hook ((nael-mode . abbrev-mode)
+         (nael-mode . hs-minor-mode))
   :init (setq eldoc-echo-area-prefer-doc-buffer t)
   :config
   (defun nael-eglot-restart-file ()
@@ -652,36 +653,6 @@ gets out of sync with other files in the project."
    ("C-c z m" . kirigami-close-folds)        ; Close all folds
    ("C-c z a" . kirigami-toggle-fold))       ; Toggle fold at point
   :hook (nael-mode . kirigami-mode))
-
-;; A code folding backend for tree-sitter based modes
-(use-package treesit-fold
-  :ensure (:repo "https://github.com/emacs-tree-sitter/treesit-fold.git")
-  :config
-  (setq treesit-fold-line-count-show t)
-  (defun tr/lean-fold-by (node offset)
-    "The fold range for a lean `by' block, detecting the end based on indentation.
-
-When the tree-sitter-lean grammar fails to parse constructs, the `by' node can
-swallow following declarations.  This clamps the range to the lines indented to
-at least as far as the first tactic in the block to contain the error."
-    (save-excursion
-      (let ((beg (+ (treesit-node-start node) 2))
-            (node-end (treesit-node-end node))
-            end)
-        (goto-char beg)
-        (skip-chars-forward " \t\n")
-        (let ((col (current-column)))
-          (setq end (line-end-position))
-          (while (and (zerop (forward-line 1)) (< (point) node-end))
-            (unless (looking-at-p "[ \t]*$")
-              (if (< (current-indentation) col)
-                  (goto-char (point-max))
-                (setq end (line-end-position))))))
-        (treesit-fold--cons-add (cons beg (min end node-end)) offset))))
-  (let ((lean-folding-definitions '((by . tr/lean-fold-by))))
-    (push `(nael-mode . ,lean-folding-definitions) treesit-fold-range-alist))
-  :hook (nael-mode . treesit-fold-mode)
-  :commands (treesit-fold-mode))
 
 ;; ** Markup modes
 
