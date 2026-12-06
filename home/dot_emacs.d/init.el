@@ -209,7 +209,6 @@
   :ensure t
   :mode ("\\.org$" . org-mode)
   :init
-  (add-hook 'org-mode-hook #'toc-org-enable)
   (add-hook 'org-mode-hook #'visual-line-mode)
   :config
   (require 'org-id)
@@ -460,23 +459,13 @@
   :ensure t
   :mode ("\\.smithy$" . smithy-mode))
 
-
-(use-package nael
-  :ensure (:host github :repo "travitch/nael.el")
-  :hook ((nael-mode . abbrev-mode)
-         (nael-mode . hs-minor-mode))
+(use-package elph
+  :ensure (:repo "~/Projects/elph"
+                 :files ("elph/*.el" "elph/*.texi" "elph/*.info"
+                   (:exclude "elph/elph-autoloads.el")))
+  :hook ((elph-mode . hs-minor-mode))
   :init (setq eldoc-echo-area-prefer-doc-buffer t)
-  :config
-  (defun nael-eglot-restart-file ()
-    "Restart the Lean worker for the current buffer.
-
-This is useful when the language server for a buffer
-gets out of sync with other files in the project."
-    (interactive)
-    (eglot--signal-textDocument/didClose)
-    (eglot--signal-textDocument/didOpen))
-
-  :mode ("\\.lean$" . nael-mode))
+  :mode ("\\.lean$" . elph-mode))
 
 (use-package z3-mode
   :ensure t
@@ -687,11 +676,6 @@ gets out of sync with other files in the project."
 (use-package adoc-mode
   :ensure t
   :mode ("\\.adoc$" . adoc-mode))
-
-(use-package toc-org
-  :ensure t
-  :after org
-  :commands (toc-org-enable))
 
 ;; This is for the D2 declarative diagramming language
 ;;
