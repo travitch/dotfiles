@@ -460,7 +460,7 @@
   :mode ("\\.smithy$" . smithy-mode))
 
 (use-package elph
-  :ensure (:repo "~/Projects/elph"
+  :ensure (:host github :repo "travitch/elph"
                  :files ("elph/*.el" "elph/*.texi" "elph/*.info"
                    (:exclude "elph/elph-autoloads.el")))
   :hook ((elph-mode . hs-minor-mode))
