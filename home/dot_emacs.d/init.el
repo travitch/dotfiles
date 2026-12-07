@@ -206,7 +206,7 @@
   (("C-c p" . project-prefix-map)))
 
 (use-package org
-  :ensure t
+  :ensure nil
   :mode ("\\.org$" . org-mode)
   :init
   (add-hook 'org-mode-hook #'visual-line-mode)
