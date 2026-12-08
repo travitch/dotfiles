@@ -798,6 +798,11 @@
 (use-package transient
   :ensure t)
 
+(use-package git-gutter
+  :ensure t
+  :commands (git-gutter-mode)
+  :hook ((prog-mode . git-gutter)))
+
 ;; The ultimate git interface
 (use-package magit
   :ensure t
