@@ -798,10 +798,41 @@
 (use-package transient
   :ensure t)
 
-(use-package git-gutter
-  :ensure t
-  :commands (git-gutter-mode)
-  :hook ((prog-mode . git-gutter)))
+(use-package diff-gutter
+  :ensure (:host github :repo "travitch/diff-gutter.el")
+  :config
+
+  (require 'map)
+
+  (defun tr/diff-gutter-agent-shell--on-tool-call (event)
+    "Queue diff-gutter updates for the files touched by a finished tool call."
+    (let* ((tool-call (map-nested-elt event '(:data :tool-call)))
+           (kind (map-elt tool-call :kind)))
+      (when (and (member (map-elt tool-call :status) '("completed" "failed"))
+                 ;; Tool kinds that never modify files.
+                 (not (member kind '("read" "search" "think" "fetch" "switch_mode"))))
+        (let ((paths (and (member kind '("edit" "delete" "move"))
+                          (agent-shell--tool-call-file-paths tool-call))))
+          (if paths
+              ;; 1) The affected files are known.
+              (dolist (path (delete-dups paths))
+                (diff-gutter-request-update-file
+                 (expand-file-name (agent-shell--resolve-path path)
+                                   default-directory)))
+            ;; 2) Unknown effects (shell commands, `other' tools, edits
+            ;;    without paths): update everything under the agent's cwd.
+            (diff-gutter-request-update-directory default-directory))))))
+
+  (defun tr/diff-gutter-agent-shell-setup ()
+    (agent-shell-subscribe-to
+     :shell-buffer (current-buffer)
+     :event 'tool-call-update
+     :on-event #'tr/diff-gutter-agent-shell--on-tool-call))
+
+  (add-hook 'magit-post-refresh-hook #'diff-gutter-request-update-project)
+  (add-hook 'agent-shell-mode-hook #'tr/diff-gutter-agent-shell-setup)
+
+  :hook ((prog-mode . diff-gutter-mode)))
 
 ;; The ultimate git interface
 (use-package magit
