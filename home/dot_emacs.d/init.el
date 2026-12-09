@@ -641,7 +641,7 @@
    ("C-c z c" . kirigami-close-fold)         ; Close fold at point
    ("C-c z m" . kirigami-close-folds)        ; Close all folds
    ("C-c z a" . kirigami-toggle-fold))       ; Toggle fold at point
-  :hook (nael-mode . kirigami-mode))
+  :hook (elph-mode . kirigami-mode))
 
 ;; ** Markup modes
 
