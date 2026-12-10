@@ -843,6 +843,8 @@
   (add-hook 'git-commit-setup-hook #'git-commit-turn-on-flyspell)
   (add-hook 'git-commit-setup-hook #'visual-line-mode)
   :config
+  ;; Have magit take over the entire current window instead of splitting
+  (setq magit-display-buffer-function #'magit-display-buffer-same-window-except-diff-v1)
   ;; Edit commit messages as if they were markdown
   (setq git-commit-major-mode 'markdown-ts-mode)
   (setq git-commit-summary-max-length 500)
