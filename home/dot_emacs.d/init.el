@@ -665,9 +665,9 @@
   :init
   ;; Forcibly remap uses of markdown mode to use this mode instead.  Many packages hard-code a use
   ;; of markdown-mode and this seems to be the best way to intercept and modify their defaults.
-  (setq major-mode-remap-alist
-        '((markdown-mode . markdown-ts-mode)))
-  :mode (("\\.md$" . markdown-ts-mode)))
+  (add-to-list 'major-mode-remap-alist '(markdown-mode . markdown-ts-mode))
+  (add-to-list 'major-mode-remap-alist '(gfm-mode . markdown-ts-mode))
+  :mode (("\\.md\\'" . markdown-ts-mode)))
 
 (use-package yaml-mode
   :ensure t
@@ -1281,12 +1281,12 @@
   (customize-set-variable 'treesit-font-lock-level 4)
   ;; Use the remap functionality for a few modes that are difficult to directly configure. The
   ;; script-centric ones are especially tricky due to the interpreter mode hooks.
-  (setq major-mode-remap-alist
-        '((yaml-mode . yaml-ts-mode)
-          (bash-mode . bash-ts-mode)
-          (sh-mode . bash-ts-mode)
-          (css-mode . css-ts-mode)
-          (python-mode . python-ts-mode))))
+  (dolist (m '((yaml-mode . yaml-ts-mode)
+               (bash-mode . bash-ts-mode)
+               (sh-mode . bash-ts-mode)
+               (css-mode . css-ts-mode)
+               (python-mode . python-ts-mode)))
+    (add-to-list 'major-mode-remap-alist m)))
 
 (defun tr/java-indent-style ()
   "Override the built-in Java indentation rules."
