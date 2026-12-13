@@ -922,6 +922,9 @@
   (setq ispell-program-name (executable-find "hunspell"))
   (setq ispell-dictionary "en_US"))
 
+(use-package elspell
+  :ensure (:host github :repo "astoff/elspell"))
+
 ;; On-the-fly spell checking in various modes.  The prog-mode version spell
 ;; checks text appearing in comments and string literals.
 (use-package jit-spell
