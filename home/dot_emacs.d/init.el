@@ -834,6 +834,32 @@
 
   :hook ((prog-mode . diff-gutter-mode)))
 
+(use-package eglot-viz
+  :ensure (:host github :repo "travitch/eglot-viz.el")
+  :after eglot
+  :commands (eglot-viz-call-graph eglot-viz-call-graph-other-display)
+  :bind (:map eglot-mode-map
+         ("C-c v" . eglot-viz-call-graph)
+         ("C-c V" . eglot-viz-call-graph-other-display))
+  :custom
+  ;; Display: 'buffer or 'posframe (posframe needs a GUI frame)
+  (eglot-viz-display-method 'buffer)
+  ;; Backend: 'auto picks svg (GUI with SVG support), kitty (kitty/ghostty/
+  ;; wezterm terminal), else text.  Sixel is only used when set explicitly.
+  (eglot-viz-backend 'auto)             ; or 'text, 'svg, 'kitty, 'sixel
+  (eglot-viz-layout 'vertical)          ; or 'horizontal
+  (eglot-viz-jump-action 'replace)      ; or 'other-window
+  (eglot-viz-text-charset 'unicode)     ; or 'ascii
+  (eglot-viz-caller-depth 1)
+  (eglot-viz-callee-depth 1)
+  ;; Terminal image backends: set this if images are misaligned.
+  ;; (eglot-viz-terminal-cell-size '(9 . 18))
+  ;; Use this if kitty doesn't show the selected box.
+  ;; (eglot-viz-kitty-selection 'image)
+  :config
+  ;; Mouse clicks on kitty/sixel images in emacs -nw
+  (unless (display-graphic-p) (xterm-mouse-mode 1)))
+
 ;; The ultimate git interface
 (use-package magit
   :ensure t
