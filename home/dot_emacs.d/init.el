@@ -364,10 +364,6 @@
   :ensure nil
   :mode ("CMakeLists.txt$" . cmake-ts-mode))
 
-(use-package csharp-mode
-  :ensure t
-  :mode ("\\.cs$" . csharp-mode))
-
 (use-package fsharp-mode
   :ensure t
   :mode ("\\.fs$" . fsharp-mode))
