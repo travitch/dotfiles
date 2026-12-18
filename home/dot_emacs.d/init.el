@@ -556,7 +556,6 @@
 
   (let ((lombok-arg (format "--jvm-arg=-javaagent:%s" +tr/lombok-jar-path))
         (zgc-arg "--jvm-arg=-XX:+UseZGC")
-        (generational "--jvm-arg=-XX:+ZGenerational")
         (jdtls-bin +tr/jdtls-path)
         (init-opts `(:settings
                      (:java
