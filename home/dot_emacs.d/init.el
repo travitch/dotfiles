@@ -1403,25 +1403,6 @@
   :mode (("\\.bash$" . bash-ts-mode)
          ("\\.sh$" . bash-ts-mode)))
 
-(defun selective-text-flyspell ()
-  (interactive)
-  (let ((no-flyspell-modes '(help-mode magit-status-mode)))
-    (cond ((member major-mode no-flyspell-modes) (flyspell-mode 0))
-          (t (flyspell-mode 1)))))
-
-(defun llvmize (&optional start end)
-  "Convert the current buffer or region (from START to END) containing C code to LLVM assembly via clang and opt."
-  (interactive)
-  (let ((start (if mark-active (region-beginning) (point-min)))
-        (end (if mark-active (region-end) (point-max)))
-        (major-mode 'llvm-mode)
-        (buf (generate-new-buffer "*llvm-asm*")))
-    (set-buffer-major-mode buf)
-    (shell-command-on-region start end "clang -emit-llvm -x c -c -o - - | opt -S -mem2reg -basicaa -gvn" buf)
-    (set-buffer buf)
-    (setq buffer-read-only t)
-    (switch-to-buffer-other-window buf)))
-
 (defun tr/backward-midpoint ( )
   "Move backward to midpoint between current position and beginning of line."
   (interactive)
@@ -1443,22 +1424,6 @@
   (interactive "MAvy: ")
   (avy-process (avy--regex-candidates s)))
 
-;;; Smart narrow/widen
-(defun tr/narrow-or-widen-dwim (p)
-  "If the buffer is narrowed, it widens. Otherwise, it narrows intelligently.
-Intelligently means: region, subtree, or defun, whichever applies
-first.
-
-With prefix P, don't widen, just narrow even if buffer is already
-narrowed."
-  (interactive "P")
-  (declare (interactive-only))
-  (cond ((and (buffer-narrowed-p) (not p)) (widen))
-        ((region-active-p)
-         (narrow-to-region (region-beginning) (region-end)))
-        ((derived-mode-p 'org-mode) (org-narrow-to-subtree))
-        (t (narrow-to-defun))))
-
 (defun tr/comment-dwim ()
   "Like `comment-dwim', but toggle comment if cursor is not at end of line."
   (interactive)
@@ -1477,49 +1442,6 @@ narrowed."
           (flyspell-delete-region-overlays (line-beginning-position) (line-end-position))
           (forward-line ))))))
 
-(defconst +tr/pygmentize-lexers (make-hash-table))
-(defconst +tr/pygmentize-style "solarized-light")
-
-(puthash 'java-mode "java" +tr/pygmentize-lexers)
-(puthash 'java-ts-mode "java" +tr/pygmentize-lexers)
-(puthash 'python-mode "python" +tr/pygmentize-lexers)
-(puthash 'python-ts-mode "python" +tr/pygmentize-lexers)
-(puthash 'js-mode "javascript" +tr/pygmentize-lexers)
-(puthash 'js-ts-mode "javascript" +tr/pygmentize-lexers)
-(puthash 'rust-mode "rust" +tr/pygmentize-lexers)
-(puthash 'rust-ts-mode "rust" +tr/pygmentize-lexers)
-
-(defun tr/pygmentize-rtf-command ()
-  "Return the command to pygmentize code in the current major mode."
-  (let ((lexer (gethash major-mode +tr/pygmentize-lexers))
-        (copy-prog (if (eq system-type 'darwin) "pbcopy" "wl-copy")))
-    (when (not lexer)
-      (error "No lexer found for major mode %s" (symbol-name major-mode)))
-    (format "pygmentize -f rtf -l %s -O style=%s,linenos=true | %s" lexer +tr/pygmentize-style copy-prog)))
-
-(defun pygmentize-copy-region (&optional b e)
-  "Pygmentize the text in the region and copy the RTF-ified result to the system clipboard."
-  (interactive "r")
-  (let ((cmd (tr/pygmentize-rtf-command)))
-    (shell-command-on-region b e cmd nil nil "*Messages*" t)))
-
-(defun copy-region-formatted (&optional b e)
-  "Copy a region of text formatted as RTF to the system clipboard."
-  (interactive "r")
-  (let ((mode major-mode)
-        (beg (region-beginning))
-        (end (region-end))
-        (buf (current-buffer)))
-    (with-temp-buffer
-      (switch-to-buffer (current-buffer) nil t)
-      (funcall mode)
-      (insert-buffer-substring buf beg end)
-      (font-lock-ensure)
-      (let ((html-buffer (htmlize-buffer))
-            (copy-prog (if (eq system-type 'darwin) "pbcopy" "wl-copy --type text/html")))
-        (with-current-buffer html-buffer
-          (shell-command-on-region (point-min) (point-max) copy-prog nil nil "*Messages*" t))))))
-
 ;; * Keybindings
 
 ;; ** Custom keybindings
@@ -1536,7 +1458,6 @@ narrowed."
 (global-set-key (kbd "M-;") 'tr/comment-dwim)
 (global-set-key [remap fill-paragraph] #'unfill-toggle)
 (global-set-key [remap org-fill-paragraph] #'unfill-toggle)
-(global-set-key (kbd "C-x n") 'tr/narrow-or-widen-dwim)
 (global-set-key (kbd "C-c k") 'tr/close-compilation-window)
 (global-set-key (kbd "C-c C-k") 'tr/close-compilation-window)
 (global-set-key (kbd "M-`") 'tr/avy-prompt)
