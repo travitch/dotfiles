@@ -493,42 +493,7 @@
   :ensure t
   :mode ("\\.ninja$" . ninja-mode))
 
-;; JDTLS replies with non-standard file URLs in some cases.  This code handles them.
-;;
-;; Taken from https://gitlab.com/skybert/my-little-friends/-/blob/master/emacs/.emacs.d/tkj-java-eglot.el
-(defun tr/jdt-file-name-handler (operation &rest args)
-  "Support Eclipse jdtls `jdt://' uri scheme."
-  (let* ((uri (car args))
-         (cache-dir "/tmp/.eglot")
-         (source-file
-          (expand-file-name
-           (file-name-concat
-            cache-dir
-            (save-match-data
-              (when (string-match "jdt://contents/\\(.*?\\)/\\(.*\\)\.class\\?" uri)
-                (format "%s.java" (replace-regexp-in-string "/" "." (match-string 2 uri) t t))))))))
-    (unless (file-readable-p source-file)
-      (let ((content (jsonrpc-request (eglot-current-server) :java/classFileContents (list :uri uri)))
-            (metadata-file (format "%s.%s.metadata"
-                                   (file-name-directory source-file)
-                                   (file-name-base source-file))))
-        (unless (file-directory-p cache-dir) (make-directory cache-dir t))
-        (with-temp-file source-file (insert content))
-        (with-temp-file metadata-file (insert uri))))
-    source-file))
-
-(add-to-list 'file-name-handler-alist '("\\`jdt://" . tr/jdt-file-name-handler))
-
-(defconst +tr/jdtls-path "jdtls"
-  "The absolute path to the JDTLS language server binary.")
-
-(defconst +tr/java-debug-plugin-path (expand-file-name "~/.emacs.d/mason/packages/java-debug-adapter/extension/server/com.microsoft.java.debug.plugin_0.53.2.jar")
-  "The absolute path to the compiled Java debug plugin (for dape).")
-
-(defconst +tr/lombok-jar-path (expand-file-name "~/.emacs.d/lombok-1.18.38.jar")
-  "The absolute path to the lombok jar.")
-
-;; Set up eglot (which now ships with emacs)
+;; Set up the built-in LSP interface
 (use-package eglot
   :ensure nil
   :init
@@ -537,41 +502,19 @@
   ;; Hide inlays, but in a way that they can be re-enabled more easily than ignoring the server
   ;; capability
   (add-hook 'eglot-managed-mode-hook (lambda () (eglot-inlay-hints-mode -1)))
-  :config
 
+  :config
   ;; This is a suggestion floating around that ignores some JSON-RPC messages to improve efficiency
   (fset #'jsonrpc--log-event #'ignore)
-  ;; Add a custom handler for Dafny programs to start up Dafny's built-in LSP server
-  (add-to-list 'eglot-server-programs '(dafny-mode . ("dafny" "server")))
+
+  (add-to-list 'eglot-server-programs
+               '(((js-mode :language-id "javascript")
+                  (js-ts-mode :language-id "javascript")
+                  (tsx-ts-mode :language-id "typescriptreact")
+                  (typescript-ts-mode :language-id "typescript"))
+                 . ("tsc" "--lsp" "--stdio")))
 
   (add-to-list 'eglot-server-programs '(python-ts-mode . ("ty" "server")))
-
-  (add-to-list 'eglot-server-programs '(fish-mode . ("fish-lsp" "start")))
-
-  (add-to-list 'eglot-server-programs '(smithy-mode . ("smithy-language-server")))
-
-  (add-to-list 'eglot-server-programs '((nocaml-mode :language-id "ocaml") . ("ocamllsp")))
-
-  (add-to-list 'eglot-server-programs '(markdown-ts-mode . ("marksman")))
-
-  (let ((lombok-arg (format "--jvm-arg=-javaagent:%s" +tr/lombok-jar-path))
-        (zgc-arg "--jvm-arg=-XX:+UseZGC")
-        (jdtls-bin +tr/jdtls-path)
-        (init-opts `(:settings
-                     (:java
-                       (:contentProvider (:preferred "fernflower")))
-                     :extendedClientCapabilities (:classFileContentsSupport t)
-                     :bundles [,+tr/java-debug-plugin-path
-                               ])))
-    (add-to-list 'eglot-server-programs `((java-mode java-ts-mode) . (,jdtls-bin ,zgc-arg ,generational ,lombok-arg :initializationOptions ,init-opts))))
-
-  ;; jdtls has a non-standard reply for workspace edit requests
-  ;;
-  ;; See: https://github.com/joaotavora/eglot/discussions/888
-  (cl-defmethod eglot-execute-command
-    (_server (_cmd (eql java.apply.workspaceEdit)) arguments)
-    "Eclipse JDT breaks spec and replies with edits as arguments."
-    (mapc #'eglot--apply-workspace-edit arguments))
 
   :commands (eglot eglot-inlay-hints-mode eglot-code-actions eglot-rename)
   :bind (("C-c e a" . eglot-code-actions)
@@ -854,6 +797,41 @@
   :config
   ;; Mouse clicks on kitty/sixel images in emacs -nw
   (unless (display-graphic-p) (xterm-mouse-mode 1)))
+
+;; Extensions to eglot to expose more server-specific features
+(use-package eglot-trx
+  :ensure (:host github :repo "travitch/eglot-trx.el")
+  :after eglot
+  :config
+  (eglot-trx-enable 'python-base-mode     ; covers python-ts-mode
+    'folding 'selection-range 'will-rename
+    'workspace-diagnostics 'diagnostic-docs 'docview
+    'ty/semantic-tokens 'ty/debug-info 'ty/workspace-diagnostics)
+  (eglot-trx-enable '(c-mode c++-mode c-ts-base-mode)
+    'folding 'selection-range 'diagnostic-docs 'docview
+    'clangd/semantic-tokens 'clangd/inactive-regions 'clangd/file-status
+    'clangd/commands 'clangd/debug)
+  (eglot-trx-enable 'rust-ts-mode
+    'folding 'selection-range 'will-rename 'diagnostic-refresh
+    'docview
+    'rust-analyzer/semantic-tokens
+    'rust-analyzer/commands 'rust-analyzer/debug
+    'rust-analyzer/runnables 'rust-analyzer/server-status)
+  (eglot-trx-enable '(java-mode java-ts-mode)
+    'folding 'selection-range 'will-rename
+    'jdtls/semantic-tokens 'jdtls/class-files 'jdtls/prompts
+    'jdtls/status 'jdtls/commands 'jdtls/format-settings)
+  (eglot-trx-enable '(typescript-ts-base-mode js-base-mode)
+    'folding 'selection-range 'will-rename 'diagnostic-refresh
+    'typescript/source-definition
+    'typescript/project-info
+    'typescript/format-settings 'typescript/auto-close-tags)
+  (keymap-set eglot-mode-map "C-c e t" 'eglot-trx-command-map)
+  (keymap-set eglot-trx-command-map "R" 'eglot-trx-rust-analyzer-command-map)
+  (keymap-set eglot-trx-command-map "J" 'eglot-trx-jdtls-command-map)
+  (keymap-set eglot-trx-command-map "T" 'eglot-trx-typescript-command-map)
+  (keymap-set eglot-trx-command-map "C" 'eglot-trx-clangd-command-map)
+  (keymap-global-set "C-c e v" #'eglot-trx-docview-toggle))
 
 ;; The ultimate git interface
 (use-package magit
