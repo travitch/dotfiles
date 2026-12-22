@@ -410,6 +410,11 @@
   :ensure t
   :mode ("\\.kt$" . kotlin-mode))
 
+(use-package core-st-mode
+  :ensure (:host github :repo "strata-org/Strata"
+           :files ("editors/emacs/core-st-mode.el"))
+  :mode ("\\.core\\.st\\'" . core-st-mode))
+
 (use-package neocaml
   :ensure t
   :mode ("\\.ml$" . neocaml-mode))
