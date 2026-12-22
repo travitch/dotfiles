@@ -843,12 +843,14 @@
     'typescript/source-definition
     'typescript/project-info
     'typescript/format-settings 'typescript/auto-close-tags)
+  (eglot-trx-enable 'core-st-mode 'stratalsp/heap-api 'stratalsp/debug)
   (keymap-set eglot-mode-map "C-c e t" 'eglot-trx-command-map)
   (keymap-set eglot-trx-command-map "R" 'eglot-trx-rust-analyzer-command-map)
   (keymap-set eglot-trx-command-map "J" 'eglot-trx-jdtls-command-map)
   (keymap-set eglot-trx-command-map "T" 'eglot-trx-typescript-command-map)
   (keymap-set eglot-trx-command-map "C" 'eglot-trx-clangd-command-map)
   (keymap-set eglot-trx-command-map "G" 'eglot-trx-gopls-command-map)
+  (keymap-set eglot-trx-command-map "S" 'eglot-trx-stratalsp-command-map)
   (keymap-global-set "C-c e v" #'eglot-trx-docview-toggle))
 
 ;; The ultimate git interface
