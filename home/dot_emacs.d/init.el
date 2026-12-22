@@ -813,6 +813,8 @@
   :ensure (:host github :repo "travitch/eglot-trx.el")
   :after eglot
   :config
+  (eglot-trx-ignores-mode 1)           ; project.el skips build/dependency directories
+  (eglot-trx-enable t 'ignores)        ; so do Eglot's file watches, in every mode
   (eglot-trx-enable 'python-base-mode     ; covers python-ts-mode
     'folding 'selection-range 'will-rename
     'workspace-diagnostics 'diagnostic-docs 'docview
@@ -823,17 +825,17 @@
     'clangd/commands 'clangd/debug)
   (eglot-trx-enable '(go-mode go-ts-mode)
     'folding 'selection-range 'diagnostic-docs 'docview
-    'gopls/semantic-tokens 'gopls/tests
+    'gopls/semantic-tokens 'gopls/tests 'gopls/ignores
     'gopls/document-links 'gopls/new-files 'gopls/dialogs 'gopls/commands
     'gopls/debug)
   (eglot-trx-enable 'rust-ts-mode
     'folding 'selection-range 'will-rename 'diagnostic-refresh
-    'docview
+    'docview 'rust-analyzer/ignores
     'rust-analyzer/semantic-tokens
     'rust-analyzer/commands 'rust-analyzer/debug
     'rust-analyzer/runnables 'rust-analyzer/server-status)
   (eglot-trx-enable '(java-mode java-ts-mode)
-    'folding 'selection-range 'will-rename
+    'folding 'selection-range 'will-rename 'jdtls/ignores
     'jdtls/semantic-tokens 'jdtls/class-files 'jdtls/prompts
     'jdtls/status 'jdtls/commands 'jdtls/format-settings)
   (eglot-trx-enable '(typescript-ts-base-mode js-base-mode)
