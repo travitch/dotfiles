@@ -362,7 +362,8 @@
 
 (use-package just-ts-mode
   :ensure t
-  :mode ("\\.just\\'" . just-ts-mode))
+  :mode (("\\.just\\'" . just-ts-mode)
+         ("Justfile\\'" . just-ts-mode)))
 
 (use-package cmake-ts-mode
   :ensure nil
