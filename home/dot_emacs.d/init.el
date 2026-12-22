@@ -821,6 +821,11 @@
     'folding 'selection-range 'diagnostic-docs 'docview
     'clangd/semantic-tokens 'clangd/inactive-regions 'clangd/file-status
     'clangd/commands 'clangd/debug)
+  (eglot-trx-enable '(go-mode go-ts-mode)
+    'folding 'selection-range 'diagnostic-docs 'docview
+    'gopls/semantic-tokens 'gopls/tests
+    'gopls/document-links 'gopls/new-files 'gopls/dialogs 'gopls/commands
+    'gopls/debug)
   (eglot-trx-enable 'rust-ts-mode
     'folding 'selection-range 'will-rename 'diagnostic-refresh
     'docview
@@ -841,6 +846,7 @@
   (keymap-set eglot-trx-command-map "J" 'eglot-trx-jdtls-command-map)
   (keymap-set eglot-trx-command-map "T" 'eglot-trx-typescript-command-map)
   (keymap-set eglot-trx-command-map "C" 'eglot-trx-clangd-command-map)
+  (keymap-set eglot-trx-command-map "G" 'eglot-trx-gopls-command-map)
   (keymap-global-set "C-c e v" #'eglot-trx-docview-toggle))
 
 ;; The ultimate git interface
