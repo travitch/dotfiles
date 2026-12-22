@@ -360,6 +360,10 @@
                              (regexp . "\\(\\s-+\\)\\(<-\\|←\\)\\s-+")
                              (modes quote (haskell-mode literate-haskell-mode)))))))
 
+(use-package just-ts-mode
+  :ensure t
+  :mode ("\\.just\\'" . just-ts-mode))
+
 (use-package cmake-ts-mode
   :ensure nil
   :mode ("CMakeLists.txt$" . cmake-ts-mode))
