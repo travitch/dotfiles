@@ -1,0 +1,244 @@
+# Make freshly-installed rustup/cargo/elan visible to later recipes in the same run
+cargo_bin := env("CARGO_HOME", home_directory() / ".cargo") / "bin"
+elan_bin := env("ELAN_HOME", home_directory() / ".elan") / "bin"
+export PATH := cargo_bin + ":" + elan_bin + ":" + env("PATH")
+
+# Install and update everything; independent groups run concurrently (cap with `just --jobs N`)
+[default]
+[parallel]
+all: elan update-crates update-brew install-docs repos
+
+# Pull repositories before building from them, so a pull can't race a build
+[private]
+repos: update-repos install-pipemacs install-strata-lsp
+
+# Binary crates to install from crates.io (override with `just crates="a b" install-crates`)
+crates := '''
+    asciinema bat bottom cargo-update-installed du-dust
+    fd-find flamegraph hexyl hyperfine just
+    kalker lsd procs ripgrep dedoc
+    skim spacer starship swordfish-rs tagref tailspin tokei uv
+'''
+
+# Install rustup for the current user if it is not already on PATH
+rustup:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if command -v rustup >/dev/null 2>&1; then
+        echo "rustup already installed: $(command -v rustup)"
+        exit 0
+    fi
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+        | sh -s -- -y --no-modify-path --default-toolchain stable
+
+# Install elan (the Lean toolchain manager) for the current user if it is not already on PATH
+elan:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if command -v elan >/dev/null 2>&1; then
+        echo "elan already installed: $(command -v elan)"
+        exit 0
+    fi
+    curl --proto '=https' --tlsv1.2 -sSf https://elan.lean-lang.org/elan-init.sh \
+        | sh -s -- -y --no-modify-path --default-toolchain stable
+
+# Install any crates from `crates` that are not already installed
+install-crates: rustup
+    #!/usr/bin/env bash
+    set -euo pipefail
+    installed="$(cargo install --list | awk '/^[^ ]/ { print $1 }')"
+    crates=( {{ crates }} )
+    for crate in "${crates[@]}"; do
+        if grep -qxF "$crate" <<<"$installed"; then
+            echo "$crate already installed"
+        else
+            cargo install --locked "$crate"
+        fi
+    done
+
+# Update installed crates if any binary in the cargo bin directory is more than a day old
+update-crates: install-crates
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # -mtime +0: last modified more than 24 hours ago
+    if [[ -n "$(find '{{ cargo_bin }}' -maxdepth 1 -type f -mtime +0 -print -quit)" ]]; then
+        cargo update-installed -a --locked
+    else
+        echo "All binaries in {{ cargo_bin }} are less than a day old; skipping update"
+    fi
+
+# Default Homebrew bin directory for this OS (the official installer picks these prefixes)
+brew_bin := if os() == "macos" {
+    if arch() == "aarch64" { "/opt/homebrew/bin" } else { "/usr/local/bin" }
+} else {
+    "/home/linuxbrew/.linuxbrew/bin"
+}
+
+# Install Homebrew with the official installer if there is no `brew` in `brew_bin`
+install-homebrew:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ -x '{{ brew_bin }}/brew' ]]; then
+        echo "Homebrew already installed: {{ brew_bin }}/brew"
+        exit 0
+    fi
+    # NONINTERACTIVE skips the "press RETURN" prompt; sudo may still ask for a password
+    curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh \
+        | NONINTERACTIVE=1 bash
+
+# Homebrew formulae to install (override with `just brew_packages="a b" install-brew`)
+brew_packages := '''
+    tmux htop zuban ty yices2 z3 typescript jdtls llvm gopls bitwuzla eask-cli
+    maven gradle pnpm vim cmake zig
+'''
+
+# Install any formulae from `brew_packages` that are not already installed
+install-brew:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ ! -x '{{ brew_bin }}/brew' ]]; then
+        echo "No Homebrew found in {{ brew_bin }}; skipping"
+        exit 0
+    fi
+    brew='{{ brew_bin }}/brew'
+    installed="$("$brew" list --formula -1)"
+    packages=( {{ brew_packages }} )
+    missing=()
+    for pkg in "${packages[@]}"; do
+        if grep -qxF "$pkg" <<<"$installed"; then
+            echo "$pkg already installed"
+        else
+            missing+=("$pkg")
+        fi
+    done
+    if (( ${#missing[@]} > 0 )); then
+        "$brew" install "${missing[@]}"
+    fi
+
+# Install cvc5 from its upstream Homebrew tap if it is not already installed
+install-cvc5:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ ! -x '{{ brew_bin }}/brew' ]]; then
+        echo "No Homebrew found in {{ brew_bin }}; skipping"
+        exit 0
+    fi
+    brew='{{ brew_bin }}/brew'
+    if "$brew" list --cask -1 | grep -qxF cvc5; then
+        echo "cvc5 already installed"
+    else
+        "$brew" install --cask cvc5/cvc5/cvc5
+    fi
+
+# Run `brew upgrade` if the Homebrew bin directory is more than a day old
+update-brew: install-brew install-cvc5
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ ! -x '{{ brew_bin }}/brew' ]]; then
+        echo "No Homebrew found in {{ brew_bin }}; skipping"
+        exit 0
+    fi
+    # -mtime +0: last modified more than 24 hours ago
+    if [[ -n "$(find '{{ brew_bin }}' -maxdepth 0 -mtime +0)" ]]; then
+        '{{ brew_bin }}/brew' upgrade
+    else
+        echo "{{ brew_bin }} is less than a day old; skipping brew upgrade"
+    fi
+
+# DevDocs docsets to download with dedoc (override with `just docsets="a b" install-docs`)
+docsets := '''
+    c cpp cmake elisp git openjdk~21 openjdk~25
+    python~3.12 python~3.13 python~3.14 rust typescript
+'''
+
+# Download any docsets from `docsets` that are not already present locally
+install-docs: install-crates
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # --force: plain `fetch` errors out if docs.json is less than a week old
+    dedoc fetch --force
+    local_docs="$(dedoc ls --local --porcelain)"
+    docsets=( {{ docsets }} )
+    missing=()
+    for docset in "${docsets[@]}"; do
+        if grep -qxF "$docset" <<<"$local_docs"; then
+            echo "$docset already downloaded"
+        else
+            missing+=("$docset")
+        fi
+    done
+    if (( ${#missing[@]} > 0 )); then
+        dedoc download "${missing[@]}"
+    fi
+
+# Git repositories to clone into `source_dir` (override with `just repos="url1 url2" clone-repos`)
+source_dir := home_directory() / "Source"
+repos := '''
+    https://github.com/strata-org/Strata
+    https://github.com/travitch/pipemacs
+    https://github.com/travitch/StrataLSP
+'''
+
+# Clone any repositories from `repos` that do not already exist in `source_dir`
+clone-repos:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p '{{ source_dir }}'
+    repos=( {{ repos }} )
+    for url in "${repos[@]}"; do
+        name="$(basename "$url" .git)"
+        dest='{{ source_dir }}'/"$name"
+        if [[ -e "$dest" ]]; then
+            echo "$name already exists at $dest"
+        else
+            git clone "$url" "$dest"
+        fi
+    done
+
+# Run `git pull` in each repository from `repos` that was last fetched more than a day ago
+update-repos: clone-repos
+    #!/usr/bin/env bash
+    set -euo pipefail
+    repos=( {{ repos }} )
+    for url in "${repos[@]}"; do
+        name="$(basename "$url" .git)"
+        (
+            cd '{{ source_dir }}'/"$name"
+            # FETCH_HEAD is rewritten by every fetch/pull; a fresh clone has only HEAD
+            stamp="$(git rev-parse --git-path FETCH_HEAD)"
+            [[ -e "$stamp" ]] || stamp="$(git rev-parse --git-path HEAD)"
+            # -mtime +0: last modified more than 24 hours ago
+            if [[ -n "$(find "$stamp" -maxdepth 0 -mtime +0)" ]]; then
+                echo "Updating $name"
+                git pull
+            else
+                echo "$name was fetched less than a day ago; skipping"
+            fi
+        )
+    done
+
+# Build pipemacs and install its `pm` binary into ~/.local/bin
+install-pipemacs: rustup clone-repos
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ -e '{{ home_directory() }}/.local/bin/pm' ]]; then
+        echo "pm already installed at {{ home_directory() }}/.local/bin/pm"
+        exit 0
+    fi
+    cd '{{ source_dir }}/pipemacs'
+    cargo build --release
+    mkdir -p '{{ home_directory() }}/.local/bin'
+    cp target/release/pm '{{ home_directory() }}/.local/bin/pm'
+
+# Build StrataLSP and install its `stratalsp` binary into ~/.local/bin
+install-strata-lsp: elan clone-repos
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ -e '{{ home_directory() }}/.local/bin/stratalsp' ]]; then
+        echo "stratalsp already installed at {{ home_directory() }}/.local/bin/stratalsp"
+        exit 0
+    fi
+    cd '{{ source_dir }}/StrataLSP'
+    lake build
+    mkdir -p '{{ home_directory() }}/.local/bin'
+    cp .lake/build/bin/stratalsp '{{ home_directory() }}/.local/bin/stratalsp'
