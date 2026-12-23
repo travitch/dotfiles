@@ -75,15 +75,71 @@ install-crates: rustup
         fi
     done
 
-# Update installed crates if any binary in the cargo bin directory is more than a day old
+# Re-run `cargo install --locked` for each installed crate that has a binary more than a day old
+# (cargo only rebuilds when a newer version or git commit is available)
 update-crates: install-crates
     #!/usr/bin/env bash
     set -euo pipefail
-    # -mtime +0: last modified more than 24 hours ago
-    if [[ -n "$(find '{{ cargo_bin }}' -maxdepth 1 -type f -mtime +0 -print -quit)" ]]; then
-        cargo update-installed -a --locked
-    else
-        echo "All binaries in {{ cargo_bin }} are less than a day old; skipping update"
+    stale=()  # entries are "crate<TAB>source", source empty for crates.io
+    # Only crates listed in `crates` are updated; anything else installed by hand is left alone
+    # (array first: `crates` spans several lines, which would split a plain command)
+    managed_crates=( {{ crates }} )
+    managed="$(printf '%s\n' "${managed_crates[@]}")"
+
+    # `cargo install --list` prints "name vX.Y.Z[ (source)]:" followed by indented binary names
+    crate="" source="" is_stale=0
+    flush() {
+        if [[ -n "$crate" ]] && (( is_stale )) && grep -qxF "$crate" <<<"$managed"; then
+            stale+=("$crate"$'\t'"$source")
+        fi
+    }
+    while IFS= read -r line; do
+        if [[ "$line" =~ ^([^[:space:]]+)\ v[^[:space:]]+(\ \((.*)\))?:$ ]]; then
+            flush
+            crate="${BASH_REMATCH[1]}" source="${BASH_REMATCH[3]}" is_stale=0
+        else
+            bin="${line#"${line%%[![:space:]]*}"}"
+            # -mtime +0: last modified more than 24 hours ago
+            if [[ -n "$(find '{{ cargo_bin }}'/"$bin" -maxdepth 0 -mtime +0 2>/dev/null)" ]]; then
+                is_stale=1
+            fi
+        fi
+    done < <(cargo install --list)
+    flush
+
+    if (( ${#stale[@]} == 0 )); then
+        echo "All installed crates were updated less than a day ago; skipping"
+        exit 0
+    fi
+
+    failed=()
+    for entry in "${stale[@]}"; do
+        crate="${entry%%$'\t'*}" source="${entry#*$'\t'}"
+        args=(--locked)
+        case "$source" in
+            "")
+                ;;
+            /*)
+                # Installed from a local path; there's no upstream to check
+                echo "Skipping $crate (installed from $source)"
+                continue
+                ;;
+            *)
+                # Git source: "URL[?branch=X|?tag=X|?rev=X]#commit"; reinstall from the same ref
+                url="${source%%[?#]*}"
+                args+=(--git "$url")
+                if [[ "$source" =~ \?(branch|tag|rev)=([^#]+) ]]; then
+                    args+=("--${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
+                fi
+                ;;
+        esac
+        echo "Updating $crate"
+        cargo install "${args[@]}" "$crate" || failed+=("$crate")
+    done
+
+    if (( ${#failed[@]} > 0 )); then
+        echo "Failed to update: ${failed[*]}" >&2
+        exit 1
     fi
 
 # Install Homebrew with the official installer if there is no `brew` in `brew_bin`
