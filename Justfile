@@ -101,7 +101,7 @@ install-homebrew:
 # Homebrew formulae to install (override with `just brew_packages="a b" install-brew`)
 brew_packages := '''
     tmux htop zuban ty yices2 z3 typescript jdtls llvm gopls bitwuzla eask-cli
-    maven gradle pnpm vim cmake zig nodejs git jq
+    maven gradle pnpm vim cmake zig nodejs git jq zola
 '''
 
 # Install any formulae from `brew_packages` that are not already installed
