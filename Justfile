@@ -13,7 +13,7 @@ export PATH := cargo_bin + ":" + elan_bin + ":" + brew_bin + ":" + env("PATH")
 # Install and update everything; independent groups run concurrently (cap with `just --jobs N`)
 [default]
 [parallel]
-all: elan update-crates update-brew repos update-claude-acp
+all: elan install-rust-analyzer update-crates update-brew repos update-claude-acp
 
 # Pull repositories before building from them, so a pull can't race a build
 [private]
@@ -37,6 +37,18 @@ rustup:
     fi
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
         | sh -s -- -y --no-modify-path --default-toolchain stable
+
+# Add the rust-analyzer rustup component unless a working rust-analyzer is already on PATH
+install-rust-analyzer: rustup
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # rustup always creates a rust-analyzer proxy in its bin directory, even without the
+    # component, so check that it actually runs rather than just that it exists
+    if rust-analyzer --version >/dev/null 2>&1; then
+        echo "rust-analyzer already installed: $(rust-analyzer --version)"
+        exit 0
+    fi
+    rustup component add rust-analyzer
 
 # Install elan (the Lean toolchain manager) for the current user if it is not already on PATH
 elan:
@@ -89,7 +101,7 @@ install-homebrew:
 # Homebrew formulae to install (override with `just brew_packages="a b" install-brew`)
 brew_packages := '''
     tmux htop zuban ty yices2 z3 typescript jdtls llvm gopls bitwuzla eask-cli
-    maven gradle pnpm vim cmake zig nodejs git
+    maven gradle pnpm vim cmake zig nodejs git jq
 '''
 
 # Install any formulae from `brew_packages` that are not already installed
