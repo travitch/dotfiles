@@ -89,7 +89,7 @@ install-homebrew:
 # Homebrew formulae to install (override with `just brew_packages="a b" install-brew`)
 brew_packages := '''
     tmux htop zuban ty yices2 z3 typescript jdtls llvm gopls bitwuzla eask-cli
-    maven gradle pnpm vim cmake zig nodejs
+    maven gradle pnpm vim cmake zig nodejs git
 '''
 
 # Install any formulae from `brew_packages` that are not already installed
@@ -272,3 +272,88 @@ update-claude-acp: install-claude-acp
     else
         echo "{{ claude_acp }} was updated less than a day ago; skipping"
     fi
+
+# Fedora packages to install with dnf (override with `just fedora_packages="a b" install-fedora-dependencies`)
+fedora_packages := '''
+    gcc g++ libgccjit-devel sqlite-devel gnutls-devel ncurses-devel curl zlib-devel texinfo
+'''
+
+# Install any packages from `fedora_packages` that are not already installed (Fedora/dnf only)
+install-fedora-dependencies:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ '{{ os() }}' != linux ]]; then
+        echo "Not running on Linux ({{ os() }}); skipping"
+        exit 0
+    fi
+    if ! command -v dnf >/dev/null 2>&1; then
+        echo "dnf not found; skipping"
+        exit 0
+    fi
+    packages=( {{ fedora_packages }} )
+    missing=()
+    for pkg in "${packages[@]}"; do
+        if rpm -q --quiet "$pkg"; then
+            echo "$pkg already installed"
+        else
+            missing+=("$pkg")
+        fi
+    done
+    if (( ${#missing[@]} > 0 )); then
+        sudo dnf install -y "${missing[@]}"
+    fi
+
+# Emacs release to build with `build-emacs` (override with `just emacs_version=X build-emacs`)
+emacs_version := "31.1"
+emacs_url := "https://ftp.gnu.org/gnu/emacs/emacs-" + emacs_version + ".tar.xz"
+
+# Download, build, and install Emacs `emacs_version` into /usr/local/emacs/<version>,
+# linked against the tree-sitter from `build-tree-sitter` rather than Fedora's
+build-emacs: install-fedora-dependencies build-tree-sitter
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tarball='/tmp/emacs-{{ emacs_version }}.tar.xz'
+    [[ -e "$tarball" ]] || curl -fL --proto '=https' -o "$tarball" '{{ emacs_url }}'
+    tar -C /tmp -xf "$tarball"
+    cd '/tmp/emacs-{{ emacs_version }}'
+    # pkg-config searches PKG_CONFIG_PATH before the system dirs, so configure
+    # picks up our tree-sitter.pc (headers in /usr/local/include, lib in tree_sitter_libdir)
+    export PKG_CONFIG_PATH='{{ tree_sitter_libdir }}/pkgconfig'
+    # tree_sitter_libdir is not in the system linker search path, so embed it in the
+    # binary as a RUNPATH; passing LDFLAGS to configure makes every link step use it
+    ./configure \
+        --prefix='/usr/local/emacs/{{ emacs_version }}' \
+        --with-sound=no \
+        --with-native-compilation=yes \
+        --with-tree-sitter \
+        LDFLAGS='-Wl,-rpath,{{ tree_sitter_libdir }}'
+    make -j4
+    # Refuse to install unless the binary really resolves our tree-sitter
+    if ! ldd src/emacs | grep -qF '{{ tree_sitter_libdir }}/libtree-sitter.so.'; then
+        echo "src/emacs is not linked against {{ tree_sitter_libdir }}/libtree-sitter" >&2
+        ldd src/emacs | grep tree-sitter >&2 || true
+        exit 1
+    fi
+
+# tree-sitter release to build with `build-tree-sitter` (override with `just tree_sitter_version=X build-tree-sitter`)
+tree_sitter_version := "0.27.3"
+tree_sitter_url := "https://github.com/tree-sitter/tree-sitter/archive/refs/tags/v" + tree_sitter_version + ".tar.gz"
+# Kept out of /usr so it never collides with Fedora's libtree-sitter packages
+tree_sitter_libdir := "/usr/local/lib64"
+
+# Download, build, and install the tree-sitter library into /usr/local (libraries in `tree_sitter_libdir`)
+build-tree-sitter:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tarball='/tmp/tree-sitter-{{ tree_sitter_version }}.tar.gz'
+    [[ -e "$tarball" ]] || curl -fL --proto '=https' -o "$tarball" '{{ tree_sitter_url }}'
+    tar -C /tmp -xzf "$tarball"
+    cd '/tmp/tree-sitter-{{ tree_sitter_version }}'
+    # There is no configure step; the Makefile takes its install paths as variables.
+    # LIBDIR must be passed to both steps: `make` writes it into tree-sitter.pc
+    # (as libdir=${prefix}/lib64) and `make install` uses it as the destination.
+    # No ldconfig: tree_sitter_libdir isn't in the linker search path; build-emacs
+    # finds it through an embedded RUNPATH instead.
+    dirs=(PREFIX=/usr/local LIBDIR='{{ tree_sitter_libdir }}')
+    make "${dirs[@]}"
+    sudo make install "${dirs[@]}"
