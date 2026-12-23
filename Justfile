@@ -1,12 +1,19 @@
-# Make freshly-installed rustup/cargo/elan visible to later recipes in the same run
+# Make freshly-installed rustup/cargo/elan/Homebrew visible to later recipes in the same run
+#
+# Default Homebrew bin directory for this OS (the official installer picks these prefixes)
+brew_bin := if os() == "macos" {
+    if arch() == "aarch64" { "/opt/homebrew/bin" } else { "/usr/local/bin" }
+} else {
+    "/home/linuxbrew/.linuxbrew/bin"
+}
 cargo_bin := env("CARGO_HOME", home_directory() / ".cargo") / "bin"
 elan_bin := env("ELAN_HOME", home_directory() / ".elan") / "bin"
-export PATH := cargo_bin + ":" + elan_bin + ":" + env("PATH")
+export PATH := cargo_bin + ":" + elan_bin + ":" + brew_bin + ":" + env("PATH")
 
 # Install and update everything; independent groups run concurrently (cap with `just --jobs N`)
 [default]
 [parallel]
-all: elan update-crates update-brew install-docs repos
+all: elan update-crates update-brew install-docs repos update-claude-acp
 
 # Pull repositories before building from them, so a pull can't race a build
 [private]
@@ -67,13 +74,6 @@ update-crates: install-crates
         echo "All binaries in {{ cargo_bin }} are less than a day old; skipping update"
     fi
 
-# Default Homebrew bin directory for this OS (the official installer picks these prefixes)
-brew_bin := if os() == "macos" {
-    if arch() == "aarch64" { "/opt/homebrew/bin" } else { "/usr/local/bin" }
-} else {
-    "/home/linuxbrew/.linuxbrew/bin"
-}
-
 # Install Homebrew with the official installer if there is no `brew` in `brew_bin`
 install-homebrew:
     #!/usr/bin/env bash
@@ -89,7 +89,7 @@ install-homebrew:
 # Homebrew formulae to install (override with `just brew_packages="a b" install-brew`)
 brew_packages := '''
     tmux htop zuban ty yices2 z3 typescript jdtls llvm gopls bitwuzla eask-cli
-    maven gradle pnpm vim cmake zig
+    maven gradle pnpm vim cmake zig nodejs
 '''
 
 # Install any formulae from `brew_packages` that are not already installed
@@ -242,3 +242,33 @@ install-strata-lsp: elan clone-repos
     lake build
     mkdir -p '{{ home_directory() }}/.local/bin'
     cp .lake/build/bin/stratalsp '{{ home_directory() }}/.local/bin/stratalsp'
+
+# npm package providing the Claude Agent Client Protocol adapter (`claude-agent-acp`)
+claude_acp := "@agentclientprotocol/claude-agent-acp"
+
+# Install the Claude ACP adapter into npm's global prefix if it is not already installed
+install-claude-acp: install-brew
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! command -v npm >/dev/null 2>&1; then
+        echo "npm not found on PATH; install Node.js first" >&2
+        exit 1
+    fi
+    if npm ls -g --depth=0 '{{ claude_acp }}' >/dev/null 2>&1; then
+        echo "{{ claude_acp }} already installed"
+    else
+        npm install -g '{{ claude_acp }}'
+    fi
+
+# Update the Claude ACP adapter to the latest release if its install is more than a day old
+update-claude-acp: install-claude-acp
+    #!/usr/bin/env bash
+    set -euo pipefail
+    pkg_dir="$(npm root -g)/{{ claude_acp }}"
+    # -mtime +0: last modified more than 24 hours ago
+    if [[ -n "$(find "$pkg_dir" -maxdepth 0 -mtime +0)" ]]; then
+        # @latest rather than `npm update`: a caret range on a 0.x version never crosses minor releases
+        npm install -g '{{ claude_acp }}@latest'
+    else
+        echo "{{ claude_acp }} was updated less than a day ago; skipping"
+    fi
