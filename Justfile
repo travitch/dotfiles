@@ -13,7 +13,7 @@ export PATH := cargo_bin + ":" + elan_bin + ":" + brew_bin + ":" + env("PATH")
 # Install and update everything; independent groups run concurrently (cap with `just --jobs N`)
 [default]
 [parallel]
-all: elan install-rust-analyzer update-crates update-brew repos update-claude-acp
+all: elan install-rust-analyzer update-crates update-brew repos update-claude-acp install-fedora-dependencies
 
 # Pull repositories before building from them, so a pull can't race a build
 [private]
