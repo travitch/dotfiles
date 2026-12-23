@@ -13,7 +13,7 @@ export PATH := cargo_bin + ":" + elan_bin + ":" + brew_bin + ":" + env("PATH")
 # Install and update everything; independent groups run concurrently (cap with `just --jobs N`)
 [default]
 [parallel]
-all: elan update-crates update-brew install-docs repos update-claude-acp
+all: elan update-crates update-brew repos update-claude-acp
 
 # Pull repositories before building from them, so a pull can't race a build
 [private]
@@ -143,32 +143,6 @@ update-brew: install-brew install-cvc5
         '{{ brew_bin }}/brew' upgrade
     else
         echo "{{ brew_bin }} is less than a day old; skipping brew upgrade"
-    fi
-
-# DevDocs docsets to download with dedoc (override with `just docsets="a b" install-docs`)
-docsets := '''
-    c cpp cmake elisp git openjdk~21 openjdk~25
-    python~3.12 python~3.13 python~3.14 rust typescript
-'''
-
-# Download any docsets from `docsets` that are not already present locally
-install-docs: install-crates
-    #!/usr/bin/env bash
-    set -euo pipefail
-    # --force: plain `fetch` errors out if docs.json is less than a week old
-    dedoc fetch --force
-    local_docs="$(dedoc ls --local --porcelain)"
-    docsets=( {{ docsets }} )
-    missing=()
-    for docset in "${docsets[@]}"; do
-        if grep -qxF "$docset" <<<"$local_docs"; then
-            echo "$docset already downloaded"
-        else
-            missing+=("$docset")
-        fi
-    done
-    if (( ${#missing[@]} > 0 )); then
-        dedoc download "${missing[@]}"
     fi
 
 # Git repositories to clone into `source_dir` (override with `just repos="url1 url2" clone-repos`)
