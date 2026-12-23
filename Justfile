@@ -357,3 +357,57 @@ build-tree-sitter:
     dirs=(PREFIX=/usr/local LIBDIR='{{ tree_sitter_libdir }}')
     make "${dirs[@]}"
     sudo make install "${dirs[@]}"
+
+# GitHub repositories to keep as bare mirrors in `mirror_dir`
+# (override with `just github_mirrors="url1 url2" mirror-github`)
+mirror_dir := home_directory() / "Projects" / "Github"
+github_mirrors := '''
+    https://github.com/travitch/lgtm.el
+    https://github.com/travitch/elph.el
+    https://github.com/travitch/eglot-trx.el
+    https://github.com/travitch/pipemacs
+    https://github.com/travitch/eglot-viz.el
+    https://github.com/travitch/travitch
+    https://github.com/travitch/diff-gutter.el
+    https://github.com/travitch/StrataLSP
+    https://github.com/travitch/arithmetic-circuit-compiler
+    https://github.com/travitch/tree-sitter-lean-lazy
+    https://github.com/travitch/blog
+    https://github.com/travitch/whole-program-llvm
+    https://github.com/travitch/haggle
+    https://github.com/travitch/qmk_firmware
+    https://github.com/travitch/build-bom
+    https://github.com/travitch/itanium-abi
+    https://github.com/travitch/ql-grep
+    https://github.com/travitch/persistent-vector
+    https://github.com/travitch/datalog
+    https://github.com/travitch/robbed
+'''
+
+# Create a bare `git clone --mirror` of each repository in `github_mirrors` that isn't mirrored yet
+mirror-github:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p '{{ mirror_dir }}'
+    urls=( {{ github_mirrors }} )
+    for url in "${urls[@]}"; do
+        # Bare repositories conventionally end in .git (lgtm.el -> lgtm.el.git)
+        dest='{{ mirror_dir }}'/"$(basename "$url" .git).git"
+        if [[ -e "$dest" ]]; then
+            echo "$(basename "$dest") already mirrored"
+        else
+            git clone --mirror "$url" "$dest"
+        fi
+    done
+
+# Refresh every mirror in `github_mirrors` from GitHub (bare repos can't `pull`, so fetch all refs)
+update-mirrors: mirror-github
+    #!/usr/bin/env bash
+    set -euo pipefail
+    urls=( {{ github_mirrors }} )
+    for url in "${urls[@]}"; do
+        name="$(basename "$url" .git).git"
+        echo "Updating $name"
+        # --prune drops branches and tags that were deleted upstream, keeping it an exact mirror
+        git -C '{{ mirror_dir }}'/"$name" remote update --prune
+    done
