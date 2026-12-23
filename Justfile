@@ -318,7 +318,7 @@ update-claude-acp: install-claude-acp
 # Fedora packages to install with dnf (override with `just fedora_packages="a b" install-fedora-dependencies`)
 fedora_packages := '''
     gcc g++ libgccjit-devel sqlite-devel gnutls-devel ncurses-devel curl zlib-devel texinfo
-    hunspell-en-US
+    hunspell-en-US bubblewrap socat
 '''
 
 # Install any packages from `fedora_packages` that are not already installed (Fedora/dnf only)
