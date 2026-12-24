@@ -38,17 +38,20 @@ rustup:
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
         | sh -s -- -y --no-modify-path --default-toolchain stable
 
-# Add the rust-analyzer rustup component unless a working rust-analyzer is already on PATH
+# Add the rust-src rustup component (rust-analyzer needs it to analyze the standard library), and
+# the rust-analyzer component unless a working rust-analyzer is already on PATH
 install-rust-analyzer: rustup
     #!/usr/bin/env bash
     set -euo pipefail
+    rustup component add rust-src
+    rustup component add rust-analyzer
     # rustup always creates a rust-analyzer proxy in its bin directory, even without the
     # component, so check that it actually runs rather than just that it exists
     if rust-analyzer --version >/dev/null 2>&1; then
         echo "rust-analyzer already installed: $(rust-analyzer --version)"
         exit 0
     fi
-    rustup component add rust-analyzer
+
 
 # Install elan (the Lean toolchain manager) for the current user if it is not already on PATH
 elan:
