@@ -349,6 +349,65 @@ install-fedora-dependencies:
         sudo dnf install -y "${missing[@]}"
     fi
 
+# Fonts to install with `install-fonts`, one zip archive per line: directory name, SHA-256, URL
+fonts_dir := home_directory() / if os() == "macos" { "Library/Fonts" } else { ".fonts" }
+fonts := '''
+    MonaspaceNF 9b7f9505d977601d8819dfdb57fa4b49bdab61132b6d1131c2e8d092066edc5a https://github.com/githubnext/monaspace/releases/download/v1.400/monaspace-nerdfonts-v1.400.zip
+'''
+
+# Changing an entry's hash replaces the installed copy
+#
+# Install any fonts from `fonts` that are not already installed for the current user
+install-fonts:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p '{{ fonts_dir }}'
+    # Staged inside fonts_dir so that the final `mv` stays on one filesystem
+    tmp="$(mktemp -d '{{ fonts_dir }}/.install-fonts.XXXXXX')"
+    trap 'rm -rf "$tmp"' EXIT
+
+    # macOS doesn't always have sha256sum, and Fedora doesn't always have shasum
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256=(sha256sum)
+    else
+        sha256=(shasum -a 256)
+    fi
+
+    fonts=( {{ fonts }} )
+    for (( i = 0; i < ${#fonts[@]}; i += 3 )); do
+        name="${fonts[i]}" expected="${fonts[i+1]}" url="${fonts[i+2]}"
+        dest='{{ fonts_dir }}'/"$name"
+        # Each installed directory records the hash of the archive it came from
+        stamp="$dest/.archive-sha256"
+        if [[ -e "$stamp" && "$(<"$stamp")" == "$expected" ]]; then
+            echo "$name already installed"
+            continue
+        fi
+        if [[ -e "$dest" && ! -e "$stamp" ]]; then
+            echo "$dest exists but was not created by install-fonts; not replacing it" >&2
+            exit 1
+        fi
+
+        echo "Installing $name"
+        archive="$tmp/$name.zip"
+        curl -fL --proto '=https' -o "$archive" "$url"
+        actual="$("${sha256[@]}" "$archive" | awk '{ print $1 }')"
+        if [[ "$actual" != "$expected" ]]; then
+            echo "SHA-256 mismatch for $url: expected $expected, got $actual" >&2
+            exit 1
+        fi
+        mkdir "$tmp/$name"
+        unzip -q "$archive" -d "$tmp/$name"
+        echo "$expected" >"$tmp/$name/.archive-sha256"
+        rm -rf "$dest"
+        mv "$tmp/$name" "$dest"
+    done
+
+    # macOS picks up new fonts by itself
+    if [[ '{{ os() }}' == linux ]]; then
+        fc-cache '{{ fonts_dir }}'
+    fi
+
 # Emacs release to build with `build-emacs` (override with `just emacs_version=X build-emacs`)
 emacs_version := "31.1"
 emacs_url := "https://ftp.gnu.org/gnu/emacs/emacs-" + emacs_version + ".tar.xz"
