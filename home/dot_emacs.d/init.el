@@ -329,6 +329,17 @@
   :config
   (setq atomic-chrome-default-major-mode 'markdown-ts-mode))
 
+
+(use-package quicksand
+  :ensure (:host github :repo "travitch/quicksand.el")
+  :demand t
+  :custom
+  (quicksand-backend 'auto)
+  :config
+  ;; quicksand.el does not load these itself.
+  (require 'quicksand-run)              ; `quicksand-run', `quicksand-run-sync'
+  (require 'quicksand-elisp))           ; workers, and the `emacs' profile
+
 ;; ** Programming modes
 
 ;; Set up some extra alignment rules for haskell mode to allow for easy
@@ -815,6 +826,8 @@
 (use-package eglot-trx
   :ensure (:host github :repo "travitch/eglot-trx.el")
   :after eglot
+  :init
+  (eglot-trx-sandbox-mode 1)
   :config
   (eglot-trx-ignores-mode 1)           ; project.el skips build/dependency directories
   (eglot-trx-enable t 'ignores)        ; so do Eglot's file watches, in every mode
