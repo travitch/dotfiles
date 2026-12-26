@@ -13,6 +13,9 @@
 (when (display-graphic-p)
   (tooltip-mode -1))
 
+;; Skip stale .elc files
+(setq load-prefer-newer t)
+
 ;; * Package system setup
 
 (defvar elpaca-installer-version 0.12)
